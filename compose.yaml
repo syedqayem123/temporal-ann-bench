@@ -1,0 +1,16 @@
+services:
+  pgvector:
+    image: pgvector/pgvector:0.8.7-pg16-trixie
+    environment:
+      POSTGRES_DB: temporal_ann
+      POSTGRES_USER: benchmark
+      POSTGRES_PASSWORD: benchmark
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "benchmark", "-d", "temporal_ann"]
+      interval: 2s
+      timeout: 5s
+      retries: 20

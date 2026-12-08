@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Temporal ANN Benchmark</title>
+<style>
+  :root {
+    font: 16px/1.55 system-ui, sans-serif;
+    color: #17223d;
+    background: #f5f7fb;
+    --muted: #4d5c73;
+    --line: #dbe2ee;
+    --white: #fff;
+    --blue: #315cdb;
+    --teal: #177a76;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main, .header-inner { width: min(1180px, calc(100% - 3rem)); margin: auto; }
+  header { background: #101a35; color: var(--white); }
+  .header-inner { padding: 3.2rem 0 2.9rem; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(2rem, 6vw, 3.4rem); letter-spacing: -.055em; line-height: 1.1; }
+  header p { color: #cad5eb; margin-top: .85rem; }
+  main { padding-bottom: 2.5rem; }
+  .controls {
+    display: flex; align-items: end; flex-wrap: wrap; gap: .85rem 1.25rem;
+    padding: 1.4rem 0; border-bottom: 1px solid var(--line);
+  }
+  label { font-size: .875rem; font-weight: 650; }
+  select, button {
+    display: block; margin-top: .25rem; min-height: 2.5rem; padding: .4rem .75rem;
+    border: 1px solid #aebbd0; border-radius: .4rem; background: var(--white); color: inherit;
+    font: inherit; cursor: pointer;
+  }
+  select { min-width: 9rem; }
+  button { margin: 0 0 0 auto; font-weight: 600; font-size: .875rem; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  .context { margin: 1rem 0; color: var(--muted); font-size: .9rem; }
+  .chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  section, details {
+    background: var(--white); border-radius: .65rem; border: 1px solid var(--line); min-width: 0;
+  }
+  .chart { padding: 1.2rem; }
+  h2 { font-size: 1.12rem; letter-spacing: -.018em; }
+  .chart p { font-size: .83rem; color: var(--muted); margin: .2rem 0 .9rem; }
+  .bars { margin: 0; padding: 0; list-style: none; }
+  .bars li {
+    display: grid; grid-template-columns: minmax(9rem, 1.25fr) 1fr 5.1rem;
+    gap: .6rem; align-items: center; padding: .36rem 0; font-size: .84rem;
+  }
+  .bar-track { height: .6rem; border-radius: 3px; background: #e8eef8; overflow: hidden; }
+  .bar-fill { display: block; height: 100%; background: var(--blue); border-radius: inherit; }
+  #latency .bar-fill { background: var(--teal); }
+  .value { text-align: right; font-variant-numeric: tabular-nums; }
+  .metrics { margin-top: 1rem; }
+  .metrics h2 { padding: 1rem 1.2rem; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td {
+    padding: .62rem .9rem; border-top: 1px solid var(--line);
+    text-align: right; white-space: nowrap; font-size: .82rem; font-variant-numeric: tabular-nums;
+  }
+  thead { background: #f0f3f9; }
+  th:first-child { text-align: left; padding-left: 1.2rem; }
+  tbody th { font-weight: 600; }
+  footer { margin-top: 1rem; color: var(--muted); font-size: .86rem; }
+  details { padding: .8rem 1.2rem; }
+  details p { margin-top: .65rem; }
+  summary { font-weight: 650; cursor: pointer; color: #17223d; }
+  @media (max-width: 780px) {
+    .chart-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 470px) {
+    main, .header-inner { width: calc(100% - 1.5rem); }
+    .header-inner { padding: 2.4rem 0; }
+    .chart { padding: .9rem; }
+    .bars li { grid-template-columns: minmax(7rem, 1.4fr) 1fr 4.6rem; gap: .4rem; }
+    button { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <h1>Temporal ANN Benchmark</h1>
+    <p>Compare nearest-neighbor search strategies on the same timestamp-filtered queries.</p>
+  </div>
+</header>
+<main>
+  <div class="controls">
+    <label>Time window<select id="window"></select></label>
+    <label>Embedding drift<select id="drift"></select></label>
+    <button id="download" type="button">Download results JSON</button>
+  </div>
+  <p class="context" id="context" aria-live="polite"></p>
+  <div class="chart-grid">
+    <section class="chart" aria-labelledby="recall-title">
+      <h2 id="recall-title">Recall</h2>
+      <p>Share of exact neighbors recovered. Higher is better.</p>
+      <ul class="bars" id="recall"></ul>
+    </section>
+    <section class="chart" aria-labelledby="latency-title">
+      <h2 id="latency-title">Tail latency</h2>
+      <p>95th-percentile query latency. Lower is better.</p>
+      <ul class="bars" id="latency"></ul>
+    </section>
+  </div>
+  <section class="metrics" aria-labelledby="metrics-title">
+    <h2 id="metrics-title">Query metrics</h2>
+    <div class="table-wrap" role="region" aria-label="Query metrics table" tabindex="0">
+      <table>
+        <thead>
+          <tr><th scope="col">Method</th><th scope="col">Recall</th><th scope="col">Fill rate</th>
+          <th scope="col">p50</th><th scope="col">p95</th><th scope="col">Short</th>
+          <th scope="col">Violations</th><th scope="col">Setup</th></tr>
+        </thead>
+        <tbody id="metrics"></tbody>
+      </table>
+    </div>
+  </section>
+  <footer>
+    <details>
+      <summary>Benchmark settings and metrics</summary>
+      <p id="settings"></p>
+      <p>Search uses L2 distance inside a half-open time range. The window control gives the share of the timeline covered by the query. Selectivity gives the measured share of rows in that range. Drift controls the change in topic centers between epochs.</p>
+      <p>Recall and fill rate use the smaller of k and the number of eligible rows as the denominator. Empty windows are omitted from both averages. “Short” counts queries that returned fewer eligible results than possible. “Violations” counts returned IDs outside the query window.</p>
+      <p>Setup covers index preparation and any data ingestion. Latency includes the client call and result decoding for each warmed-up query, including network time for managed services.</p>
+    </details>
+  </footer>
+  <noscript><p class="context">Enable JavaScript to view and download this benchmark report.</p></noscript>
+</main>
+<script id="benchmark-data" type="application/json">__BENCHMARK_JSON__</script>
+<script>
+  const data = JSON.parse(document.getElementById("benchmark-data").textContent);
+  const find = (id) => document.getElementById(id);
+  const int = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
+  const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 4 });
+  const ratio = (value) => value === null ? "—" : percent.format(value);
+  const ms = (value) => value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${value.toFixed(3)} ms`;
+  const windowControl = find("window");
+  const driftControl = find("drift");
+
+  function addOptions(control, values, label) {
+    for (const value of values) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label(value);
+      control.append(option);
+    }
+  }
+
+  function plot(element, rows, metric, maximum, format) {
+    const bars = rows.map((row) => {
+      const item = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = row.label;
+      const track = document.createElement("span");
+      track.className = "bar-track";
+      track.setAttribute("aria-hidden", "true");
+      const fill = document.createElement("span");
+      fill.className = "bar-fill";
+      fill.style.width = `${100 * (row[metric] ?? 0) / maximum}%`;
+      track.append(fill);
+      const value = document.createElement("span");
+      value.className = "value";
+      value.textContent = format(row[metric]);
+      item.append(name, track, value);
+      return item;
+    });
+    element.replaceChildren(...bars);
+  }
+
+  function render() {
+    const rows = data.results.filter(
+      (row) => row.window_fraction === Number(windowControl.value) && row.drift === Number(driftControl.value)
+    );
+    const { rows: count, dimensions, k } = data.settings;
+    const first = rows[0];
+    find("context").textContent = [
+      `${int.format(count)} vectors`, `${dimensions} dimensions`, `k = ${k}`,
+      `${first.queries} queries`, `${ratio(first.mean_selectivity)} mean selectivity`,
+      `${first.empty_windows} empty windows`,
+    ].join("  ·  ");
+    plot(find("recall"), rows, "recall_at_k", 1, ratio);
+    plot(find("latency"), rows, "p95_ms", Math.max(0.001, ...rows.map((row) => row.p95_ms)), ms);
+    find("metrics").replaceChildren(...rows.map((row) => {
+      const tr = document.createElement("tr");
+      const name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = row.label;
+      tr.append(name);
+      for (const value of [ratio(row.recall_at_k), ratio(row.fill_rate), ms(row.p50_ms), ms(row.p95_ms),
+        row.short_queries, row.filter_violations, ms(row.setup_ms)]) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.append(td);
+      }
+      return tr;
+    }));
+  }
+
+  const available = (key) => [...new Set(data.results.map((row) => row[key]))].sort((a, b) => a - b);
+  addOptions(windowControl, available("window_fraction"), ratio);
+  if ([...windowControl.options].some((option) => option.value === "0.01")) windowControl.value = "0.01";
+  addOptions(driftControl, available("drift"), (value) => value === 0 ? "None (0)" : String(value));
+  windowControl.addEventListener("change", render);
+  driftControl.addEventListener("change", render);
+  const { graph, bucket_hours, overfetch, days } = data.settings;
+  find("settings").textContent = [
+    `Seed ${graph.seed}`, `${days}-day timeline`, `${bucket_hours}-hour buckets`, `${overfetch}× post-filter candidates`,
+    `M = ${graph.m}`, `efConstruction = ${graph.ef_construction}`,
+    `efSearch = ${graph.ef_search}`, data.environment.system,
+  ].join("  ·  ");
+  find("download").addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "temporal-ann-benchmark.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  render();
+</script>
+</body>
+</html>

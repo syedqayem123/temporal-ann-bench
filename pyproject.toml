@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "temporal-ann"
+version = "0.1.0"
+description = "A benchmark for approximate nearest-neighbor search over time windows"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26,<3", "hnswlib==0.8.0"]
+
+[project.optional-dependencies]
+pgvector = ["psycopg[binary]>=3.2,<4"]
+milvus = ["pymilvus[milvus-lite]==3.0.4", "milvus-lite==3.2.2"]
+pinecone = ["pinecone==10.3.0"]
+
+[project.scripts]
+temporal-ann = "temporal_ann.benchmarks.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["temporal_ann*"]
+exclude = ["temporal_ann.tests*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+"temporal_ann.benchmarks" = ["dashboard.html"]
