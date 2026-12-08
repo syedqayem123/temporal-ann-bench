@@ -1,0 +1,11 @@
+{
+  "name": "temporal-ann-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "hnswlib-wasm-static": "0.8.5"
+  }
+}

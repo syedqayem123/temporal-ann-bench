@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f3">
+  <title>Temporal ANN Lab</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell nav">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Temporal ANN Lab</a>
+      <a class="nav-link" href="./benchmark.html">Database benchmark <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <h1>Search through time.</h1>
+      <p>Run a vector query inside a time window. Compare how HNSW strategies recover the exact nearest neighbors.</p>
+    </div>
+
+    <div class="workspace">
+      <aside class="card filters" aria-labelledby="setup-heading">
+        <h2 id="setup-heading">Query setup</h2>
+        <form id="query-form">
+          <fieldset id="query-controls" disabled>
+            <div class="field">
+              <label for="dataset">Dataset</label>
+              <select id="dataset" required></select>
+            </div>
+            <div class="field">
+              <label for="query-vector">Query vector</label>
+              <select id="query-vector" required></select>
+              <label id="custom-field" class="custom-field" hidden>
+                48 coordinates as a JSON array
+                <textarea id="custom-vector" rows="3" placeholder="[0.12, -0.41, …]"></textarea>
+              </label>
+            </div>
+            <div class="field">
+              <span class="field-label" id="window-label">Time window</span>
+              <div class="presets" role="group" aria-labelledby="window-label">
+                <button type="button" data-window="0.01" aria-pressed="true">1%</button>
+                <button type="button" data-window="0.05" aria-pressed="false">5%</button>
+                <button type="button" data-window="1" aria-pressed="false">All time</button>
+              </div>
+              <div class="pair window-inputs">
+                <label for="start-day">Start day<input id="start-day" type="number" min="0" max="90" step="any" required></label>
+                <label for="end-day">End day<input id="end-day" type="number" min="0" max="90" step="any" required></label>
+              </div>
+              <p class="hint">Start inclusive, end exclusive.</p>
+            </div>
+            <div class="pair field">
+              <label for="top-k">Top k<input id="top-k" type="number" value="10" min="1" max="30" required></label>
+              <label for="ef-search">efSearch<input id="ef-search" type="number" value="64" min="4" max="512" required title="How broadly HNSW searches the graph"></label>
+            </div>
+            <div class="field">
+              <label for="overfetch">Post-filter overfetch</label>
+              <select id="overfetch">
+                <option value="1">1× k candidates</option>
+                <option value="4">4× k candidates</option>
+                <option value="8" selected>8× k candidates</option>
+                <option value="16">16× k candidates</option>
+                <option value="32">32× k candidates</option>
+              </select>
+            </div>
+            <button type="submit" class="primary">Run search <span aria-hidden="true">→</span></button>
+          </fieldset>
+        </form>
+        <p id="status" class="status" role="status">Loading the search engine…</p>
+        <p id="error" class="error" role="alert" hidden></p>
+      </aside>
+
+      <div class="results-column" id="results-column" aria-busy="true">
+        <section class="card timeline-card" aria-labelledby="timeline-heading">
+          <div class="card-heading">
+            <div>
+              <h2 id="timeline-heading">Dataset timeline</h2>
+              <p id="dataset-note">12,000 vectors · 48 dimensions · 90 days</p>
+            </div>
+            <div class="timeline-key"><span></span>Active window</div>
+          </div>
+          <div id="timeline" class="timeline" role="img" aria-label="Timeline loading">
+            <div class="timeline-bars" id="timeline-bars"></div>
+            <div class="window-zone" id="window-zone" hidden></div>
+            <div class="anchor-line" id="anchor-line" hidden></div>
+          </div>
+          <div class="axis" aria-hidden="true"><span>Day 0</span><span>15</span><span>30</span><span>45</span><span>60</span><span>75</span><span>Day 90</span></div>
+          <div class="stats" id="stats">
+            <div><span>Eligible vectors</span><strong id="eligible">—</strong></div>
+            <div><span>Observed selectivity</span><strong id="selectivity">—</strong></div>
+            <div><span>Requested neighbors</span><strong id="requested">—</strong></div>
+          </div>
+        </section>
+
+        <section class="card comparison" aria-labelledby="comparison-heading">
+          <div class="card-heading">
+            <div>
+              <h2 id="comparison-heading">Strategy comparison</h2>
+              <p>Recall against exact search and median query latency.</p>
+            </div>
+            <button class="secondary" id="sweep-button" type="button" disabled>Test window sizes</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Method</th><th scope="col">Recall</th><th scope="col">Returned</th><th scope="col">Latency</th></tr></thead>
+              <tbody id="comparison-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card sweep-card" id="sweep-card" aria-labelledby="sweep-heading" hidden>
+          <div class="card-heading">
+            <div>
+              <h2 id="sweep-heading">Window sweep</h2>
+              <p id="sweep-description"></p>
+            </div>
+            <label class="metric-control" for="sweep-metric">Metric
+              <select id="sweep-metric">
+                <option value="recall">Recall</option>
+                <option value="fill">Fill rate</option>
+                <option value="p95">p95 latency</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead id="sweep-columns"></thead>
+              <tbody id="sweep-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card neighbors" id="neighbors" aria-labelledby="neighbors-heading">
+          <div class="card-heading">
+            <div>
+              <h2 id="neighbors-heading">Returned neighbors</h2>
+              <p id="neighbor-note">Choose a strategy to inspect its results.</p>
+            </div>
+            <label class="metric-control" for="neighbor-method">Method<select id="neighbor-method" disabled></select></label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Rank</th><th scope="col">Vector ID</th><th scope="col">Day</th><th scope="col">Squared L2</th><th scope="col">In exact top k</th></tr></thead>
+              <tbody id="neighbors-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+    <footer>Search runs in this browser with WebAssembly on synthetic benchmark data. The database benchmark contains the recorded server results.</footer>
+    <noscript><p>JavaScript is required to run the playground. <a href="./benchmark.html">Open the benchmark report</a>.</p></noscript>
+  </main>
+</body>
+</html>

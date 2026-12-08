@@ -16,6 +16,21 @@ temporal-ann report results/benchmark.json
 
 Open `site/index.html` to compare methods by window width and embedding drift. The report is a standalone file and includes a download of the original result data.
 
+## Interactive search playground
+
+The playground runs exact search and three HNSW strategies in your browser. Choose a bundled vector or enter 48 coordinates, set a time window and top k, and inspect the results against the exact neighbors. **Test window sizes** compares all four methods over the bundled queries at five window widths.
+
+To build and serve the playground locally after installing the Python package, run the following with Node.js 24 or later.
+
+```bash
+npm ci --prefix frontend --ignore-scripts
+python -m frontend.build
+temporal-ann report results/benchmark.json --output site/benchmark.html
+python -m http.server 8000 --bind 127.0.0.1 --directory site
+```
+
+Open [the local playground](http://127.0.0.1:8000/). It uses the seeded Python workload and the WebAssembly build of hnswlib, with work running in a background worker. Browser timings reflect the local device. The benchmark report shows the separate Python and database runs.
+
 ## Search strategies
 
 | Method | What it measures |
